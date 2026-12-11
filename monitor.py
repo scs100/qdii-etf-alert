@@ -1748,9 +1748,16 @@ def cmd_daily(cfg: dict[str, Any], force: bool = False, alert: bool = True) -> i
     return status
 
 
+def cmd_hourly(cfg: dict[str, Any], alert: bool = True) -> int:
+    """纳指组合条件每30分钟检查；确认状态由独立持久弹窗管理。"""
+    import nasdaq_alerts
+    return nasdaq_alerts.check_once(sys.modules[__name__], STATE_DIR, at=now_cn(), alert=alert)
+
+
 def cmd_watch(cfg: dict[str, Any]) -> int:
-    log("改为每个交易日14:10跑一次，watch 现在等同 daily")
-    return cmd_daily(cfg, force=False, alert=True)
+    """兼容旧入口，使用同一纳指组合及30分钟检查。"""
+    return cmd_hourly(cfg)
+
 
 
 def cmd_test(cfg: dict[str, Any]) -> int:
@@ -1924,31 +1931,17 @@ def cmd_otc_hot(cfg: dict[str, Any]) -> int:
 
 
 def cmd_install() -> int:
-    unit_dir = Path.home() / ".config/systemd/user"
-    unit_dir.mkdir(parents=True, exist_ok=True)
-    for name in (
-        "qdii-etf-alert.service",
-        "qdii-etf-alert.timer",
-        "qdii-otc-quota.service",
-        "qdii-otc-quota.timer",
-        "qdii-otc-hot.service",
-        "qdii-otc-hot.timer",
-    ):
-        (unit_dir / name).write_text((ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")
-    desktop = Path.home() / ".config/autostart/qdii-etf-alert.desktop"
-    if desktop.exists():
-        desktop.unlink()
-    subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
-    subprocess.run(["systemctl", "--user", "disable", "--now", "qdii-etf-alert.service"], check=False)
-    subprocess.run(["systemctl", "--user", "enable", "--now", "qdii-etf-alert.timer"], check=False)
-    subprocess.run(["systemctl", "--user", "enable", "--now", "qdii-otc-quota.timer"], check=False)
-    subprocess.run(["systemctl", "--user", "enable", "--now", "qdii-otc-hot.timer"], check=False)
-    print("场内溢价: 每个交易日 14:10。标普(含等权)<3% 与 纳指<5% 各弹一条，点确认收到才停")
-    print("指数跌幅: 同在14:10检查，标普500/纳指100近5个已完成美股交易日累计下跌≥5%时独立提醒")
-    print("场外额度: 工作日 09:00，以及开机后若当天还没点确认收到")
-    print("场外>500元: 工作日 09:00-10:30 每10分钟弹窗，当天关掉3次即停")
-    print(f"日志: {DAILY_DIR}")
+    from alert_schedule import install, ScheduleInstallError
+    try:
+        plan = install(ROOT, sys.executable)
+    except (ScheduleInstallError, ValueError) as exc:
+        print(f"安装纳指提醒失败: {exc}", file=sys.stderr)
+        return 1
+    print(f"已安装 {plan.platform} 纳指组合提醒：IOPV溢价<5% 或（日跌>3% 且 近5交易日跌>5%）")
+    print("北京时间交易时段每30分钟检查；弹窗保留到点“确认收到”，未确认每30分钟重新置前。")
+    print("确认后持续命中不重复提醒，条件恢复后再次命中会生成新提醒。")
     return 0
+
 
 
 def main() -> int:
@@ -1958,6 +1951,8 @@ def main() -> int:
     p_daily = sub.add_parser("daily")
     p_daily.add_argument("--force", action="store_true", help="覆盖当日已有日志")
     p_daily.add_argument("--no-alert", action="store_true", help="只记日志不提醒")
+    p_hourly = sub.add_parser("hourly")
+    p_hourly.add_argument("--no-alert", action="store_true", help="只采集，不消耗确认状态或弹窗")
     p_otc = sub.add_parser("otc")
     p_otc.add_argument("--force", action="store_true", help="覆盖当日已有场外额度日志")
     p_otc.add_argument("--no-alert", action="store_true", help="只记日志不提醒")
@@ -1980,6 +1975,8 @@ def main() -> int:
         return cmd_scan(cfg)
     if cmd == "daily":
         return cmd_daily(cfg, force=args.force, alert=not args.no_alert)
+    if cmd == "hourly":
+        return cmd_hourly(cfg, alert=not args.no_alert)
     if cmd == "otc":
         return cmd_otc(cfg, force=args.force, alert=not args.no_alert)
     if cmd == "otc-hot":
