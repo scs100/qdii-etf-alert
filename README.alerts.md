@@ -18,6 +18,8 @@ IOPV溢价 < 5%
 
 确认后，同一只ETF持续命中不会再次弹出；明确恢复为不满足后，再命中才生成下一次提醒。缺行情不算恢复；未确认的历史触发也不会因条件恢复而自动取消。多个ETF合并展示，确认仅覆盖已经显示的提醒。待确认状态保存在`~/.local/share/qdii-etf-alert/nasdaq-combo.json`，弹窗故障日志在同目录的`nasdaq-popup.log`。
 
+窗口按屏幕尺寸和显示密度设置初始大小；拖动调整窗口时，字号、行距、折行宽度和确认按钮同步调整。内容多时滚动阅读，不会为了塞满窗口而缩成小字。右上角提供“缩小／放大／重置”，也支持Ctrl加号、减号和0（macOS可用Command）；手动缩放在随后调整窗口时保留。字体从Tk实际可用的中文字体中选择，兼容旧Linux Tk的`'song ti'`／`'fangsong ti'`，避免默认小号位图字体造成中文重叠。
+
 本功能只做提醒，不下单，也不执行“六个月到期补投”。六个月规则来自回测里的资金管理模型，提醒没有你的实际入金及购买记录，不能据此推测哪笔资金已经到期。历史回测使用滞后净值代理，当前ETF提醒使用可用的IOPV，二者的实际效果不应混同。
 
 ## 运行条件
@@ -79,7 +81,7 @@ launchctl print "gui/$(id -u)/com.qdii-etf-alert.nasdaq"
 ## 测试范围
 
 ```bash
-python3 -m unittest test_monitor_nasdaq test_nasdaq_alerts test_nasdaq_market test_desktop_popup test_alert_schedule
+python3 -m unittest test_monitor_nasdaq test_nasdaq_alerts test_nasdaq_market test_desktop_popup test_popup_layout test_alert_schedule
 ```
 
 定时模块测试渲染内容、含空格/特殊字符的路径、当前用户域、首次安装、旧任务替换、环境传递和失败返回，不会真的安装系统任务。Linux日历表达式另用`systemd-analyze calendar`校验。
